@@ -1,0 +1,6 @@
+@PixelGamesV1_HostAddress = http://localhost:5093
+
+GET {{PixelGamesV1_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
