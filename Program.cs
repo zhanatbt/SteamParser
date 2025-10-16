@@ -2,6 +2,9 @@ using Microsoft.EntityFrameworkCore;
 using PixelGamesV1.Data;
 using PixelGamesV1.Services;
 using System.Text.Json.Serialization;
+using Refit;
+using System.Text.Json;
+using PixelGamesV1.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -11,14 +14,32 @@ builder.Services.AddControllers()
     {
         options.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;
         options.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
+        options.JsonSerializerOptions.PropertyNameCaseInsensitive = true;
     });
 
 // Configure Database
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
-// Configure HttpClient
-builder.Services.AddHttpClient();
+// Configure Refit для Steam API
+var refitSettings = new RefitSettings
+{
+    ContentSerializer = new SystemTextJsonContentSerializer(
+        new JsonSerializerOptions
+        {
+            PropertyNameCaseInsensitive = true,
+            PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+            DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+        })
+};
+
+builder.Services.AddRefitClient<ISteamApiClient>(refitSettings)
+    .ConfigureHttpClient(c => 
+    {
+        c.BaseAddress = new Uri("https://store.steampowered.com");
+        c.Timeout = TimeSpan.FromSeconds(30);
+    })
+    .SetHandlerLifetime(TimeSpan.FromMinutes(5));
 
 // Register Services
 builder.Services.AddScoped<ISteamParserService, SteamParserService>();
@@ -74,7 +95,6 @@ using (var scope = app.Services.CreateScope())
     {
         var context = services.GetRequiredService<ApplicationDbContext>();
         context.Database.EnsureCreated();
-        // Or use migrations: context.Database.Migrate();
     }
     catch (Exception ex)
     {

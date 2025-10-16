@@ -1,27 +1,31 @@
 ﻿using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using PixelGamesV1.Data;
 using PixelGamesV1.Models;
+using PixelGamesV1.Services;
+using PixelGamesV1.Data;
+using Refit;
 
 namespace PixelGamesV1.Services
 {
     public class SteamParserService : ISteamParserService
     {
         private readonly ApplicationDbContext _context;
-        private readonly IHttpClientFactory _httpClientFactory;
+        private readonly ISteamApiClient _steamApiClient;
         private readonly ILogger<SteamParserService> _logger;
         private const string SteamApiBaseUrl = "https://store.steampowered.com/api/appdetails/";
 
-        public SteamParserService(
-            ApplicationDbContext context,
-            IHttpClientFactory httpClientFactory,
-            ILogger<SteamParserService> logger)
-        {
-            _context = context;
-            _httpClientFactory = httpClientFactory;
-            _logger = logger;
-        }
+        public SteamParserService
+        (
+            ApplicationDbContext context, 
+            ISteamApiClient steamApiClient, 
+            ILogger<SteamParserService> logger
+        )
+            {
+                _context = context;
+                _steamApiClient = steamApiClient;
+                _logger = logger;        
+            }
 
         public async Task<Game?> FetchGameDataAsync(int appId, string region = "US")
         {
@@ -155,31 +159,45 @@ namespace PixelGamesV1.Services
 
         private async Task<SteamGameData?> FetchFromSteamApiAsync(int appId, string region)
         {
-            var client = _httpClientFactory.CreateClient();
-            var url = $"{SteamApiBaseUrl}?appids={appId}&cc={region}";
-            Console.WriteLine($"Url {url}");
-
             try
             {
-                var response = await client.GetAsync(url);
-                response.EnsureSuccessStatusCode();
+                _logger.LogInformation($"Calling Steam API for AppId: {appId}, Region: {region}");
 
-                var content = await response.Content.ReadAsStringAsync();
-                var options = new JsonSerializerOptions
-                {
-                    PropertyNameCaseInsensitive = true
-                };
-
-                var apiResponse = JsonSerializer.Deserialize<Dictionary<string, SteamAppDetails>>(content, options);
+                // Получаем сырой JSON
+                var rawJson = (await _steamApiClient.GetAppDetailsRawAsync(appId, region)).FirstOrDefault().Value;
                 
-                if (apiResponse != null && 
-                    apiResponse.TryGetValue(appId.ToString(), out var appDetails) && 
-                    appDetails.Success && 
-                    appDetails.Data != null)
+                if (rawJson is null)
                 {
-                    return appDetails.Data;
+                    _logger.LogWarning($"Empty response from Steam API for AppId: {appId}");
+                    return null;
                 }
 
+                _logger.LogDebug($"Raw Steam API response: {rawJson}");
+
+                if (!rawJson.Success)
+                {
+                    _logger.LogWarning($"Steam API returned success=false for AppId: {appId}");
+                    return null;
+                }
+
+                if (rawJson.Data is null)
+                {
+                    _logger.LogWarning($"No data property for AppId: {appId}");
+                    return null;
+                }
+                
+
+                _logger.LogInformation($"Successfully fetched data for: {rawJson.Data.Name}");
+                return rawJson.Data;
+            }
+            catch (ApiException apiEx)
+            {
+                _logger.LogError(apiEx, $"Steam API error for AppId {appId}: {apiEx.StatusCode}");
+                return null;
+            }
+            catch (JsonException jsonEx)
+            {
+                _logger.LogError(jsonEx, $"JSON parsing error for AppId {appId}");
                 return null;
             }
             catch (Exception ex)

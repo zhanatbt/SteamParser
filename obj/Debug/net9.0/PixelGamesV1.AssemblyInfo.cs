@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("PixelGamesV1")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+f968e65d46664992643bf0991a4ff9036dd4395d")]
 [assembly: System.Reflection.AssemblyProductAttribute("PixelGamesV1")]
 [assembly: System.Reflection.AssemblyTitleAttribute("PixelGamesV1")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
